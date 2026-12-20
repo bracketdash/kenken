@@ -1,0 +1,140 @@
+/* KenKen Solver: only what's particular to this app.
+   The frame and colors come from Playset (playset.css). */
+
+/* The board: thin lines between squares, thick ones around each cage. */
+.board {
+  --n: 6;
+  aspect-ratio: 1;
+  background: var(--ps-ink);
+  border-radius: var(--ps-radius);
+  display: grid;
+  gap: 1px;
+  grid-template-columns: repeat(var(--n), 1fr);
+  grid-template-rows: repeat(var(--n), 1fr);
+  margin: 0 auto;
+  overflow: hidden;
+  padding: 2px;
+  width: 100%;
+}
+
+.sq {
+  --edge: 2px;
+  background: var(--ps-surface);
+  container-type: size;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+}
+
+/* A cage's outline, drawn inside each square on the sides where its neighbor is in another cage. */
+.sq.e-top { border-top: var(--edge) solid var(--ps-ink); }
+.sq.e-bottom { border-bottom: var(--edge) solid var(--ps-ink); }
+.sq.e-left { border-left: var(--edge) solid var(--ps-ink); }
+.sq.e-right { border-right: var(--edge) solid var(--ps-ink); }
+
+.sq .clue-text {
+  color: var(--ps-ink);
+  font-size: 22cqh;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--ps-weight-bold);
+  left: 6%;
+  line-height: 1;
+  position: absolute;
+  top: 5%;
+  white-space: nowrap;
+}
+
+.sq .digit {
+  align-items: center;
+  color: var(--ps-accent);
+  display: flex;
+  font-size: 50cqh;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--ps-weight-medium);
+  inset: 18% 0 0;
+  justify-content: center;
+  position: absolute;
+}
+
+/* The cage being drawn, or the one whose clue is being entered. */
+.sq.is-lit {
+  background: var(--ps-accent-soft);
+}
+
+.sq.is-selected {
+  box-shadow: inset 0 0 0 2px var(--ps-accent);
+}
+
+.sq.is-error {
+  background: var(--ps-danger-soft);
+}
+
+.sq.is-error .clue-text {
+  color: var(--ps-danger);
+}
+
+.ps-status-bar {
+  margin-top: var(--ps-space-3);
+}
+
+.note {
+  margin: var(--ps-space-2) 0 0;
+  text-align: center;
+}
+
+/* The second pane. */
+.modes {
+  margin: var(--ps-space-4) 0 var(--ps-space-3);
+}
+
+.panel-hint {
+  margin: 0 0 var(--ps-space-2);
+  min-height: 2.6em;
+  text-align: center;
+}
+
+.draw,
+.clue {
+  margin-bottom: var(--ps-space-3);
+}
+
+.clue .ps-field {
+  margin-bottom: var(--ps-space-2);
+}
+
+.clue input {
+  text-align: center;
+  width: 120px;
+}
+
+.ops svg {
+  display: block;
+  margin: 0 auto;
+}
+
+.ops svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+.ops svg circle {
+  fill: currentColor;
+}
+
+.legend {
+  margin: var(--ps-space-3) 0;
+  text-align: center;
+}
+
+.tools {
+  display: flex;
+  gap: var(--ps-space-2);
+  justify-content: center;
+  margin: var(--ps-space-4) 0 var(--ps-space-2);
+}
+
+@media (min-width: 960px) {
+  .ps-pane > .modes { margin-top: 0; }
+}

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KenKen Solver</title>
+    <meta name="description" content="Draw in a KenKen (Calcudoku) puzzle's cages and clues, from 3 × 3 to 9 × 9, and see its answer, or try a random one." />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/playset@1/playset.css" />
+    <link rel="stylesheet" href="styles.css" />
+    <script>try { document.documentElement.dataset.psTheme = localStorage.getItem("ps-theme") || "auto"; } catch (e) { document.documentElement.dataset.psTheme = "auto"; }</script>
+    <meta name="theme-color" content="#28343f" />
+  </head>
+  <body>
+    <main class="ps-app">
+      <header class="ps-header">
+        <h1>KenKen Solver</h1>
+        <div class="ps-header__tools">
+          <ps-help>
+            <h2>How to play KenKen</h2>
+            <p>KenKen, also called Calcudoku, mixes the row-and-column rule of Sudoku with a little arithmetic.</p>
+            <h3>The board</h3>
+            <p>The board is a square grid, from 3 × 3 up to 9 × 9. Thick lines split it into <b>cages</b>, groups of squares that touch. Each cage has a clue in its corner: a target number and an operation (+, −, × or ÷). A cage of one square just shows its number.</p>
+            <h3>The rules</h3>
+            <ul>
+              <li>On a board of size n, fill every square with a number from 1 to n.</li>
+              <li>Each row holds every number once, and so does each column.</li>
+              <li>The numbers in each cage make its target with its operation. For + and ×, combine them all. For − and ÷, which only come in cages of two, take the bigger number minus (or divided by) the smaller one.</li>
+              <li>A number can repeat inside a cage, as long as the repeats aren't in the same row or column.</li>
+            </ul>
+            <p>Some puzzles hide the operations and give only the targets, which makes them harder. A good puzzle has exactly one answer.</p>
+            <h3>Tips</h3>
+            <ul>
+              <li>Fill in the one-square cages first. They are free numbers.</li>
+              <li>Big × targets have few ways to be made. On a 6 × 6 board, a two-square cage of 30× must be 5 and 6.</li>
+              <li>Every row adds up to the same total (1 + 2 + … + n). If you know all but one square of a row, the last one is a subtraction away.</li>
+            </ul>
+          </ps-help>
+          <ps-theme-toggle></ps-theme-toggle>
+        </div>
+      </header>
+      <div class="ps-container ps-panes">
+        <div class="ps-pane">
+          <p class="ps-lead">Draw the cages, then give each one its clue.</p>
+          <div class="board" id="board" aria-label="KenKen board"></div>
+          <div class="ps-status-bar" id="bar"></div>
+          <p class="ps-sr-only" id="said" aria-live="polite"></p>
+          <p class="ps-hint note" id="note" hidden></p>
+        </div>
+        <div class="ps-pane ps-pane--middle">
+          <div class="ps-segmented ps-segmented--block modes" id="modes" role="radiogroup" aria-label="What a tap does">
+            <button type="button" role="radio" data-mode="draw">Draw cages</button>
+            <button type="button" role="radio" data-mode="clues">Enter clues</button>
+          </div>
+          <div class="draw" id="draw">
+            <p class="ps-hint panel-hint">Tap a square to start a cage, then the squares next to it to add them. Tap one again to take it out.</p>
+            <button type="button" class="ps-btn--block" id="new-cage">New cage</button>
+          </div>
+          <div class="clue" id="clue" hidden>
+            <p class="ps-hint panel-hint" id="clue-hint"></p>
+            <label class="ps-field ps-field--inline"><span class="ps-field__label">Target</span><input type="number" inputmode="numeric" min="1" id="target" /></label>
+            <div class="ps-segmented ps-segmented--block ops" id="ops" role="radiogroup" aria-label="Operation">
+              <button type="button" role="radio" data-op="+" aria-label="Add"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 8h10M8 3v10" /></svg></button>
+              <button type="button" role="radio" data-op="-" aria-label="Subtract"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 8h10" /></svg></button>
+              <button type="button" role="radio" data-op="*" aria-label="Multiply"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg></button>
+              <button type="button" role="radio" data-op="/" aria-label="Divide"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 8h10" /><circle cx="8" cy="4" r="1.3" /><circle cx="8" cy="12" r="1.3" /></svg></button>
+              <button type="button" role="radio" data-op="" aria-label="Any operation">Any</button>
+            </div>
+          </div>
+          <button type="button" class="ps-btn--primary ps-btn--block" id="solve">Solve</button>
+          <p class="ps-hint legend">Or fill in a <button type="button" class="ps-btn--link" id="random">random puzzle</button>.</p>
+          <div class="ps-segmented ps-segmented--block sizes" id="sizes" role="radiogroup" aria-label="Board size">
+            <button type="button" role="radio" data-size="3">3</button>
+            <button type="button" role="radio" data-size="4">4</button>
+            <button type="button" role="radio" data-size="5">5</button>
+            <button type="button" role="radio" data-size="6">6</button>
+            <button type="button" role="radio" data-size="7">7</button>
+            <button type="button" role="radio" data-size="8">8</button>
+            <button type="button" role="radio" data-size="9">9</button>
+          </div>
+          <div class="tools">
+            <button type="button" id="undo">Undo</button>
+            <button type="button" id="clear">Clear</button>
+          </div>
+        </div>
+      </div>
+    </main>
+    <script src="https://cdn.jsdelivr.net/npm/playset@1/playset.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/playset@1/plugins/utils/playset-utils.js"></script>
+    <script src="solver.js"></script>
+    <script src="puzzles.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

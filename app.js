@@ -1,0 +1,340 @@
+/* KenKen Solver: the page. The rules and the solver live in solver.js. */
+(() => {
+  "use strict";
+  const S = window.KenKenSolver;
+  const STORAGE_KEY = "kenken";
+  const HISTORY_LIMIT = 200;
+  const MAX_MS = 4000; // past this, the solver gives up rather than freeze the page
+  const SHOW_OP = { "+": "+", "-": "−", "*": "×", "/": "÷", "": "" };
+
+  const $ = (id) => document.getElementById(id);
+  const boardEl = $("board");
+  const bar = $("bar");
+  const said = $("said");
+  const note = $("note");
+  const sizesEl = $("sizes");
+  const modesEl = $("modes");
+  const opsEl = $("ops");
+  const targetIn = $("target");
+
+  /** A fresh board: every square its own cage, with no clues. */
+  const fresh = (n) => ({
+    size: n,
+    cage: [...Array(n * n).keys()],
+    target: new Array(n * n).fill(0),
+    op: new Array(n * n).fill(""),
+  });
+
+  /**
+   * Cages kept joined: a cage split in two keeps its number (and clue) for the
+   * part holding its first square, and each other part becomes a new cage.
+   */
+  function tidy(s) {
+    const n = s.size, N = n * n;
+    const cage = s.cage.slice(), target = s.target.slice(), op = s.op.slice();
+    const used = new Set(cage);
+    let next = 0;
+    const freshId = () => { while (used.has(next)) next++; used.add(next); return next; };
+    for (const [k, cells] of S.cagesOf(n, cage)) {
+      const left = new Set(cells);
+      let first = true;
+      while (left.size) {
+        const start = Math.min(...left), part = [start], todo = [start];
+        left.delete(start);
+        while (todo.length) {
+          const i = todo.pop();
+          for (const j of Playset.grid.neighbors(n, n).orth[i]) if (left.has(j)) { left.delete(j); part.push(j); todo.push(j); }
+        }
+        if (first) { first = false; continue; }
+        const id = freshId();
+        part.forEach((i) => (cage[i] = id));
+        target[id] = 0; op[id] = "";
+      }
+    }
+    // Clues of cage numbers no square uses any more are forgotten.
+    for (let k = 0; k < N; k++) if (!used.has(k) || !cage.includes(k)) { target[k] = 0; op[k] = ""; }
+    return { ...s, cage, target, op };
+  }
+
+  /** A saved puzzle, or a fresh 6 × 6: whatever comes in, a good state comes out. */
+  function normalize(s) {
+    const n = s && S.SIZES.includes(s.size) ? s.size : 6;
+    const N = n * n;
+    const list = (x, ok) => Array.isArray(x) && x.length === N && x.every(ok);
+    if (!s || !list(s.cage, (k) => Number.isInteger(k) && k >= 0 && k < N)) return { ...fresh(n), solved: false };
+    const target = list(s.target, (v) => Number.isInteger(v) && v >= 0 && v <= 1e7) ? s.target.slice() : new Array(N).fill(0);
+    const op = list(s.op, (o) => o === "" || S.OPS.includes(o)) ? s.op.slice() : new Array(N).fill("");
+    return { ...tidy({ size: n, cage: s.cage.slice(), target, op }), solved: !!s.solved };
+  }
+
+  let state = normalize(null);
+  let history = Playset.store.history(HISTORY_LIMIT);
+  let mode = "draw";
+  let selected = 0;      // the square last tapped
+  let current = null;    // in draw mode, the cage being drawn
+  let answer = null;
+  let pending = 0;
+
+  function load() {
+    const saved = Playset.store.read(STORAGE_KEY);
+    if (!saved || typeof saved !== "object") return;
+    state = normalize(saved.state);
+    history = Playset.store.history(HISTORY_LIMIT, saved.history, normalize);
+    if (saved.mode === "clues") mode = "clues";
+  }
+
+  function save() {
+    Playset.store.write(STORAGE_KEY, { state, mode, history: history.list }, { shrink: () => history.halve() });
+  }
+
+  function change(next) {
+    history.push(state);
+    state = normalize({ ...next, solved: false });
+    if (selected >= state.cage.length) selected = 0;
+    forget();
+    update();
+  }
+
+  function forget() {
+    answer = null;
+    pending++;
+    show("");
+  }
+
+  /* ---------- the board ---------- */
+
+  let squares = [];
+  let builtFor = 0;
+
+  function build() {
+    if (builtFor === state.size) return;
+    builtFor = state.size;
+    const n = state.size;
+    boardEl.dataset.size = n;
+    boardEl.style.setProperty("--n", n);
+    boardEl.textContent = "";
+    squares = [];
+    for (let i = 0; i < n * n; i++) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "ps-plain sq";
+      el.dataset.i = i;
+      el.innerHTML = '<span class="clue-text"></span><span class="digit"></span>';
+      boardEl.appendChild(el);
+      squares.push(el);
+    }
+    sizesEl.querySelectorAll("[data-size]").forEach((b) => b.setAttribute("aria-checked", String(+b.dataset.size === n)));
+  }
+
+  const clueText = (k) => (state.target[k] ? `${state.target[k]}${SHOW_OP[state.op[k]]}` : "");
+
+  function draw() {
+    build();
+    const { size: n, cage } = state;
+    const cages = S.cagesOf(n, cage);
+    const bad = new Set(S.clashes(n, cage, state.target, state.op));
+    const lit = mode === "draw" ? current : cage[selected];
+    squares.forEach((el, i) => {
+      const k = cage[i], r = Math.floor(i / n), c = i % n;
+      const first = cages.get(k)[0] === i;
+      el.classList.toggle("e-top", r === 0 || cage[i - n] !== k);
+      el.classList.toggle("e-bottom", r === n - 1 || cage[i + n] !== k);
+      el.classList.toggle("e-left", c === 0 || cage[i - 1] !== k);
+      el.classList.toggle("e-right", c === n - 1 || cage[i + 1] !== k);
+      el.classList.toggle("is-lit", lit !== null && k === lit);
+      el.classList.toggle("is-selected", mode === "clues" && i === selected);
+      el.classList.toggle("is-error", bad.has(k));
+      el.querySelector(".clue-text").textContent = first ? clueText(k) : "";
+      el.querySelector(".digit").textContent = answer ? answer[i] : "";
+      el.tabIndex = i === selected ? 0 : -1;
+      const size = cages.get(k).length;
+      const clue = clueText(k);
+      el.setAttribute("aria-label", `Row ${r + 1}, column ${c + 1}: in a cage of ${size}${clue ? `, ${clue}` : ""}${answer ? `, ${answer[i]}` : ""}`);
+    });
+    modesEl.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.mode === mode)));
+    $("draw").hidden = mode !== "draw";
+    $("clue").hidden = mode !== "clues";
+    $("new-cage").disabled = current === null;
+    if (mode === "clues") drawClue(cages);
+    $("undo").disabled = !history.canUndo();
+    const f = fresh(n);
+    $("clear").disabled = cage.every((k, i) => k === f.cage[i]) && !state.target.some(Boolean);
+    $("solve").disabled = $("clear").disabled;
+  }
+
+  /** The clue fields, for the selected square's cage. */
+  function drawClue(cages) {
+    const k = state.cage[selected], size = cages.get(k).length;
+    if (document.activeElement !== targetIn) targetIn.value = state.target[k] || "";
+    const one = size === 1;
+    opsEl.hidden = one;
+    opsEl.querySelectorAll("[data-op]").forEach((b) => {
+      b.setAttribute("aria-checked", String(state.op[k] === b.dataset.op));
+      // − and ÷ are only for cages of two.
+      b.disabled = size !== 2 && (b.dataset.op === "-" || b.dataset.op === "/");
+    });
+    targetIn.classList.toggle("is-invalid", S.clashes(state.size, state.cage, state.target, state.op).includes(k));
+    $("clue-hint").textContent = one ? "A cage of one square: its target is the number it holds."
+      : `A cage of ${size} squares. Pick Any if no operation is shown.`;
+  }
+
+  function update() {
+    draw();
+    save();
+  }
+
+  function show(how, words) {
+    bar.className = "ps-status-bar" + (how ? " " + how : "");
+    note.hidden = !words;
+    note.textContent = words || "";
+    said.textContent = how === "is-done" ? `Solved. ${words || ""}`.trim() : how === "is-error" ? words || "No answer fits these cages." : "";
+  }
+
+  function solve() {
+    const mine = ++pending;
+    show("is-busy");
+    setTimeout(() => {
+      if (mine !== pending) return;
+      const { size, cage, target, op } = state;
+      const found = S.solveAll(size, cage, target, op, 2, MAX_MS);
+      const missing = [...S.cagesOf(size, cage).keys()].filter((k) => !target[k]).length;
+      answer = found[0] || null;
+      state.solved = !!answer && !found.gaveUp;
+      if (!answer && found.gaveUp) show("is-error", "This one was taking too long, so it stopped. Check the clues, and give any operations you know.");
+      else if (!answer) show("is-error", "No answer fits these cages.");
+      else if (found.length > 1) {
+        show("is-done", missing ? `${missing === 1 ? "A cage has" : `${missing} cages have`} no clue, so there's more than one answer. Here's one.`
+          : "This puzzle has more than one answer. Here's one.");
+      } else if (found.gaveUp) show("is-done", "Here's one answer. It ran out of time to check for a second.");
+      else show("is-done");
+      update();
+    }, 30);
+  }
+
+  /* ---------- drawing cages ---------- */
+
+  function tapToDraw(i) {
+    const { size: n } = state;
+    const cage = state.cage.slice();
+    if (current !== null && cage[i] === current) {
+      // Take it out: it becomes a cage of its own.
+      if (cage.filter((k) => k === current).length === 1) return;
+      const ids = new Set(cage);
+      let id = 0;
+      while (ids.has(id)) id++;
+      cage[i] = id;
+      const target = state.target.slice(), op = state.op.slice();
+      target[id] = 0; op[id] = "";
+      change({ ...state, cage, target, op });
+      return;
+    }
+    const near = current !== null && Playset.grid.neighbors(n, n).orth[i].some((j) => cage[j] === current);
+    if (near) {
+      cage[i] = current;
+      change({ ...state, cage });
+      return;
+    }
+    // Start a cage here: a square on its own already is one; otherwise it leaves its cage.
+    if (cage.filter((k) => k === cage[i]).length === 1) {
+      current = cage[i];
+      update();
+      return;
+    }
+    const ids = new Set(cage);
+    let id = 0;
+    while (ids.has(id)) id++;
+    cage[i] = id;
+    current = id;
+    const target = state.target.slice(), op = state.op.slice();
+    target[id] = 0; op[id] = "";
+    change({ ...state, cage, target, op });
+  }
+
+  /* ---------- events ---------- */
+
+  boardEl.addEventListener("click", (e) => {
+    const sq = e.target.closest(".sq");
+    if (!sq) return;
+    const i = +sq.dataset.i;
+    selected = i;
+    if (mode === "draw") tapToDraw(i);
+    else {
+      draw();
+      if (e.detail !== 0) targetIn.focus({ preventScroll: true });
+    }
+  });
+
+  $("new-cage").addEventListener("click", () => { current = null; draw(); });
+
+  targetIn.addEventListener("input", () => {
+    const k = state.cage[selected];
+    const v = Math.max(0, Math.min(1e7, Math.floor(Number(targetIn.value)) || 0));
+    if (state.target[k] === v) return;
+    const target = state.target.slice();
+    target[k] = v;
+    change({ ...state, target });
+  });
+
+  opsEl.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-op]");
+    if (!b || b.disabled) return;
+    const k = state.cage[selected];
+    if (state.op[k] === b.dataset.op) return;
+    const op = state.op.slice();
+    op[k] = b.dataset.op;
+    change({ ...state, op });
+  });
+
+  modesEl.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-mode]");
+    if (!b || b.dataset.mode === mode) return;
+    mode = b.dataset.mode;
+    current = null;
+    update();
+  });
+
+  $("solve").addEventListener("click", solve);
+
+  sizesEl.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-size]");
+    const n = b && +b.dataset.size;
+    if (!n || n === state.size) return;
+    current = null;
+    change(fresh(n));
+  });
+
+  $("undo").addEventListener("click", () => {
+    if (!history.canUndo()) return;
+    state = normalize({ ...history.undo(), solved: false });
+    if (selected >= state.cage.length) selected = 0;
+    current = null;
+    forget();
+    update();
+  });
+
+  $("clear").addEventListener("click", () => { current = null; change(fresh(state.size)); });
+
+  let lastPuzzle = null;
+  $("random").addEventListener("click", () => {
+    const text = Playset.random.another(KenKenPuzzles[state.size], lastPuzzle);
+    lastPuzzle = text;
+    mode = "clues";
+    current = null;
+    change(S.parse(text));
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches("input")) return;
+    const to = Playset.grid.arrow(selected, e.key, state.size);
+    if (to >= 0) {
+      e.preventDefault();
+      selected = to;
+      draw();
+      if (boardEl.contains(document.activeElement)) squares[selected].focus();
+    }
+  });
+
+  load();
+  draw();
+  if (state.solved) solve();
+})();
