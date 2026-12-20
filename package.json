@@ -6,6 +6,6 @@
     "test": "node --test"
   },
   "devDependencies": {
-    "playset": "^1.1.0"
+    "playset": "^1.1.2"
   }
 }
