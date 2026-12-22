@@ -81,7 +81,13 @@ section("The rules", () => {
   check("cages are joined side to side", S.joined(4, [0, 1]) && !S.joined(4, [0, 2]));
   check("a split cage is flagged", S.clashes(4, [0, 1, 0, 2, ...new Array(12).fill(3)], new Array(16).fill(0), new Array(16).fill("")).includes(0));
   eq("a clean puzzle has none", S.clashes(4, r.cage, r.target, r.op), []);
-  eq("targets out of reach are flagged", S.clashes(4, [0, 0, 1, 1, 2, 2, 2, 3, ...new Array(8).fill(4)], [9, 9, 20, 0, 99], ["+", "-", "/", "", "*"]).sort(), [0, 1, 2]);
+  eq("targets out of reach are flagged", S.clashes(4, [0, 0, 1, 1, 2, 2, 2, 3, ...new Array(8).fill(4)], [9, 9, 20, 0, 99], ["+", "-", "/", "", "*"]).sort(), [0, 1, 2, 4]);
+  // One cage of 2 or 3 squares on a 6 × 6, the rest on their own.
+  const flagged = (len, target, op) =>
+    S.clashes(6, Array.from({ length: 36 }, (_, i) => (i < len ? 0 : i)), [target], [op]).includes(0);
+  check("a product no digits make is flagged", flagged(2, 11, "*") && flagged(3, 7, "*") && !flagged(2, 30, "*") && !flagged(3, 90, "*"));
+  check("two squares side by side can't be equal: 1÷, 2+ and 9×", flagged(2, 1, "/") && flagged(2, 2, "+") && flagged(2, 9, "*"));
+  check("with no operation, a target none can make is flagged", flagged(2, 999999, "") && flagged(3, 19, "") && !flagged(3, 18, "") && !flagged(3, 20, ""));
 });
 
 section("Against a plain search", () => {

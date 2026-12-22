@@ -126,7 +126,8 @@
     sizesEl.querySelectorAll("[data-size]").forEach((b) => b.setAttribute("aria-checked", String(+b.dataset.size === n)));
   }
 
-  const clueText = (k) => (state.target[k] ? `${state.target[k]}${SHOW_OP[state.op[k]]}` : "");
+  /** A cage's clue as printed. A cage of one square shows just its number, even if it kept an operation from when it was bigger. */
+  const clueText = (k, size) => (state.target[k] ? `${state.target[k]}${size > 1 ? SHOW_OP[state.op[k]] : ""}` : "");
 
   function draw() {
     build();
@@ -136,7 +137,8 @@
     const lit = mode === "draw" ? current : cage[selected];
     squares.forEach((el, i) => {
       const k = cage[i], r = Math.floor(i / n), c = i % n;
-      const first = cages.get(k)[0] === i;
+      const first = cages.get(k)[0] === i, size = cages.get(k).length;
+      const clue = clueText(k, size);
       el.classList.toggle("e-top", r === 0 || cage[i - n] !== k);
       el.classList.toggle("e-bottom", r === n - 1 || cage[i + n] !== k);
       el.classList.toggle("e-left", c === 0 || cage[i - 1] !== k);
@@ -144,11 +146,9 @@
       el.classList.toggle("is-lit", lit !== null && k === lit);
       el.classList.toggle("is-selected", mode === "clues" && i === selected);
       el.classList.toggle("is-error", bad.has(k));
-      el.querySelector(".clue-text").textContent = first ? clueText(k) : "";
+      el.querySelector(".clue-text").textContent = first ? clue : "";
       el.querySelector(".digit").textContent = answer ? answer[i] : "";
       el.tabIndex = i === selected ? 0 : -1;
-      const size = cages.get(k).length;
-      const clue = clueText(k);
       el.setAttribute("aria-label", `Row ${r + 1}, column ${c + 1}: in a cage of ${size}${clue ? `, ${clue}` : ""}${answer ? `, ${answer[i]}` : ""}`);
     });
     modesEl.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.mode === mode)));

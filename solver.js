@@ -70,19 +70,30 @@
     return true;
   }
 
-  /** Cages whose clue can't work on sight: split cages, − or ÷ on more than two squares, or a target out of reach. */
+  /** Could some digits from 1 to n fill a cage of `len` squares and make this target? (Going by its size, not its shape.) */
+  function reachable(n, len, target, op) {
+    if (len === 1) return target <= n;
+    if (len === 2) {
+      // Two squares side by side are never the same digit.
+      for (let a = 1; a < n; a++) for (let b = a + 1; b <= n; b++) if (makes([a, b], target, op)) return true;
+      return false;
+    }
+    const sum = target >= len && target <= len * n;
+    // Can `left` more digits, none bigger than `most`, multiply to t? (Any to spare are 1s.)
+    const product = (t, left, most) => {
+      if (t === 1) return true;
+      if (!left) return false;
+      for (let d = most; d > 1; d--) if (t % d === 0 && product(t / d, left - 1, d)) return true;
+      return false;
+    };
+    return ((!op || op === "+") && sum) || ((!op || op === "*") && product(target, len, n));
+  }
+
+  /** Cages whose clue can't work on sight: split cages, or a target no cage of that size can make with its operation. */
   function clashes(n, cage, target, op) {
     const bad = [];
     for (const [k, cells] of cagesOf(n, cage)) {
-      const t = target[k] || 0, o = op[k] || "", len = cells.length;
-      let wrong = !joined(n, cells);
-      if (t && len === 1 && t > n) wrong = true;
-      if (t && len > 1 && o && (o === "-" || o === "/") && len !== 2) wrong = true;
-      if (t && len > 1 && o === "+" && (t < len || t > len * n)) wrong = true;
-      if (t && len > 1 && o === "-" && t > n - 1) wrong = true;
-      if (t && len > 1 && o === "/" && t > n) wrong = true;
-      if (t && len > 1 && o === "*" && t > n ** len) wrong = true;
-      if (wrong) bad.push(k);
+      if (!joined(n, cells) || (target[k] && !reachable(n, cells.length, target[k], op[k] || ""))) bad.push(k);
     }
     return bad;
   }
@@ -245,11 +256,10 @@
 
   /** The other way. Cages are renumbered in the order they first appear. */
   function write(p) {
-    const n = p.size, order = new Map();
+    const order = new Map();
     for (const k of p.cage) if (!order.has(k)) order.set(k, order.size);
     const cages = p.cage.map((k) => LETTERS[order.get(k)]).join("");
     const clues = [...order.keys()].map((k) => (p.target[k] ? p.target[k] + (p.op[k] === "*" ? "x" : p.op[k] || "") : ".")).join(" ");
-    void n;
     return `${cages}|${clues}`;
   }
 
