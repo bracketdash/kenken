@@ -56,15 +56,16 @@
     return { ...s, cage, target, op };
   }
 
+  // `shown` holds the digits of the answer shown a step at a time so far (0 for the rest), or null when it's not being shown that way.
   /** A saved puzzle, or a fresh 6 × 6: whatever comes in, a good state comes out. */
   function normalize(s) {
     const n = s && S.SIZES.includes(s.size) ? s.size : 6;
     const N = n * n;
     const list = (x, ok) => Array.isArray(x) && x.length === N && x.every(ok);
-    if (!s || !list(s.cage, (k) => Number.isInteger(k) && k >= 0 && k < N)) return { ...fresh(n), solved: false };
+    if (!s || !list(s.cage, (k) => Number.isInteger(k) && k >= 0 && k < N)) return { ...fresh(n), solved: false, shown: null };
     const target = list(s.target, (v) => Number.isInteger(v) && v >= 0 && v <= 1e7) ? s.target.slice() : new Array(N).fill(0);
     const op = list(s.op, (o) => o === "" || S.OPS.includes(o)) ? s.op.slice() : new Array(N).fill("");
-    return { ...tidy({ size: n, cage: s.cage.slice(), target, op }), solved: !!s.solved };
+    return { ...tidy({ size: n, cage: s.cage.slice(), target, op }), solved: !!s.solved, shown: list(s.shown, (v) => Number.isInteger(v) && v >= 0 && v <= n) ? s.shown.slice() : null };
   }
 
   let state = normalize(null);
@@ -89,7 +90,7 @@
 
   function change(next) {
     history.push(state);
-    state = normalize({ ...next, solved: false });
+    state = normalize({ ...next, solved: false, shown: null });
     if (selected >= state.cage.length) selected = 0;
     forget();
     update();
@@ -97,6 +98,7 @@
 
   function forget() {
     answer = null;
+    latest = null;
     pending++;
     show("");
   }
@@ -135,6 +137,7 @@
     const cages = S.cagesOf(n, cage);
     const bad = new Set(S.clashes(n, cage, state.target, state.op));
     const lit = mode === "draw" ? current : cage[selected];
+    const digits = answer && (state.shown || answer);
     squares.forEach((el, i) => {
       const k = cage[i], r = Math.floor(i / n), c = i % n;
       const first = cages.get(k)[0] === i, size = cages.get(k).length;
@@ -145,11 +148,12 @@
       el.classList.toggle("e-right", c === n - 1 || cage[i + 1] !== k);
       el.classList.toggle("is-lit", lit !== null && k === lit);
       el.classList.toggle("is-selected", mode === "clues" && i === selected);
+      el.classList.toggle("is-new", i === latest);
       el.classList.toggle("is-error", bad.has(k));
       el.querySelector(".clue-text").textContent = first ? clue : "";
-      el.querySelector(".digit").textContent = answer ? answer[i] : "";
+      el.querySelector(".digit").textContent = (digits && digits[i]) || "";
       el.tabIndex = i === selected ? 0 : -1;
-      el.setAttribute("aria-label", `Row ${r + 1}, column ${c + 1}: in a cage of ${size}${clue ? `, ${clue}` : ""}${answer ? `, ${answer[i]}` : ""}`);
+      el.setAttribute("aria-label", `Row ${r + 1}, column ${c + 1}: in a cage of ${size}${clue ? `, ${clue}` : ""}${digits && digits[i] ? `, ${digits[i]}` : ""}`);
     });
     modesEl.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.mode === mode)));
     $("draw").hidden = mode !== "draw";
@@ -160,6 +164,7 @@
     const f = fresh(n);
     $("clear").disabled = cage.every((k, i) => k === f.cage[i]) && !state.target.some(Boolean);
     $("solve").disabled = $("clear").disabled;
+    $("step").disabled = $("solve").disabled || (!!answer && !state.shown); // all of it is up already
   }
 
   /** The clue fields, for the selected square's cage. */
@@ -187,10 +192,38 @@
     bar.className = "ps-status-bar" + (how ? " " + how : "");
     note.hidden = !words;
     note.textContent = words || "";
-    said.textContent = how === "is-done" ? `Solved. ${words || ""}`.trim() : how === "is-error" ? words || "No answer fits these cages." : "";
+    said.textContent = how === "is-done" ? `Solved. ${words || ""}`.trim() : how === "is-error" ? words || "No answer fits these cages." : words || "";
   }
 
-  function solve() {
+  let several = false; // whether the answer found is one of several
+  let latest = null;   // what the last step showed, to point it out
+
+  /** Show the next step of the answer and how it's known, or after a reload, just the steps shown before. */
+  function takeStep(resume) {
+    const n = state.size;
+    state.shown = state.shown || new Array(state.size * state.size).fill(0);
+    latest = null;
+    let words = "";
+    const s = resume ? null : S.next(n, state.cage, state.target, state.op, state.shown, answer);
+    if (s) {
+      state.shown[s.i] = s.v;
+      latest = s.i;
+      words = `Row ${Math.floor(s.i / n) + 1}, column ${(s.i % n) + 1} is ${s.v}. ${s.why || "This one is harder to see."}`;
+      if (several) words += " (This puzzle has more than one answer. These steps lead to one of them.)";
+    }
+    if (state.shown.every(Boolean)) {
+      state.shown = null;
+      state.solved = true;
+      show("is-done", words);
+    } else show("", words);
+    update();
+  }
+
+  /** Find the answer and show it all, or with `step`, only its next step ("resume" shows the steps shown before). */
+  function solve(step = false) {
+    if (step && answer && state.shown) { takeStep(); return; }
+    if (!step) state.shown = null;
+    latest = null;
     const mine = ++pending;
     show("is-busy");
     setTimeout(() => {
@@ -207,6 +240,12 @@
           : "This puzzle has more than one answer. Here's one.");
       } else if (found.gaveUp) show("is-done", "Here's one answer. It ran out of time to check for a second.");
       else show("is-done");
+      if (step && answer) {
+        several = found.length > 1;
+        state.solved = false;
+        takeStep(step === "resume");
+        return;
+      }
       update();
     }, 30);
   }
@@ -293,7 +332,8 @@
     update();
   });
 
-  $("solve").addEventListener("click", solve);
+  $("solve").addEventListener("click", () => solve());
+  $("step").addEventListener("click", () => solve(true));
 
   sizesEl.addEventListener("click", (e) => {
     const b = e.target.closest("[data-size]");
@@ -305,7 +345,7 @@
 
   $("undo").addEventListener("click", () => {
     if (!history.canUndo()) return;
-    state = normalize({ ...history.undo(), solved: false });
+    state = normalize({ ...history.undo(), solved: false, shown: null });
     if (selected >= state.cage.length) selected = 0;
     current = null;
     forget();
@@ -337,4 +377,5 @@
   load();
   draw();
   if (state.solved) solve();
+  else if (state.shown) solve("resume");
 })();

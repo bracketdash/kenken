@@ -99,6 +99,44 @@
   }
 
   /**
+   * The digits each square of a cage can take in some full filling of the
+   * cage, or null if there's none. Fills square by square, cutting off a
+   * sum that can't be reached or a product the next digit doesn't divide.
+   */
+  function cageSupports(n, c, d) {
+    const rowOf = (i) => Math.floor(i / n), colOf = (i) => i % n;
+    const cells = c.cells, len = cells.length;
+    if (!c.target) return cells.map((i) => d[i]);
+    const ops = len === 1 ? ["="] : c.op ? [c.op] : OPS.filter((o) => len === 2 || o === "+" || o === "*");
+    const got = new Int32Array(len);
+    const pick = new Int32Array(len);
+    for (const o of ops) {
+      (function go(j, acc) {
+        if (j === len) {
+          const ds = Array.from(pick);
+          if (makes(ds, c.target, o === "=" ? "" : o)) for (let k = 0; k < len; k++) got[k] |= 1 << ds[k];
+          return;
+        }
+        for (let m = d[cells[j]]; m; m &= m - 1) {
+          const v = low(m);
+          // No digit twice in a row or column, within the cage.
+          let clash = false;
+          for (let k = 0; k < j; k++) {
+            if (pick[k] === v && (rowOf(cells[k]) === rowOf(cells[j]) || colOf(cells[k]) === colOf(cells[j]))) { clash = true; break; }
+          }
+          if (clash) continue;
+          let next = acc;
+          if (o === "+") { next = acc + v; if (next + (len - j - 1) > c.target || next + (len - j - 1) * n < c.target) continue; }
+          else if (o === "*") { next = acc * v; if (c.target % next) continue; }
+          pick[j] = v;
+          go(j + 1, next);
+        }
+      })(0, o === "*" ? 1 : 0);
+    }
+    return got.some((m) => !m) ? null : Array.from(got);
+  }
+
+  /**
    * Up to `limit` answers, as a list with a `gaveUp` flag (true if it stopped
    * after `maxMs` without finishing). Each square keeps the digits it could
    * still be. Each cage keeps only the digits a square can take in some way of
@@ -119,44 +157,7 @@
     }
     const cageOf = new Int32Array(N);
     cages.forEach((c, x) => c.cells.forEach((i) => (cageOf[i] = x)));
-    const rowOf = (i) => Math.floor(i / n), colOf = (i) => i % n;
-
-    /**
-     * The digits each square of cage x can take in some full filling of the
-     * cage, or null if there's none. Fills square by square, cutting off a
-     * sum that can't be reached or a product the next digit doesn't divide.
-     */
-    function supports(d, x) {
-      const c = cages[x], cells = c.cells, len = cells.length;
-      if (!c.target) return cells.map((i) => d[i]);
-      const ops = len === 1 ? ["="] : c.op ? [c.op] : OPS.filter((o) => len === 2 || o === "+" || o === "*");
-      const got = new Int32Array(len);
-      const pick = new Int32Array(len);
-      for (const o of ops) {
-        (function go(j, acc) {
-          if (j === len) {
-            const ds = Array.from(pick);
-            if (makes(ds, c.target, o === "=" ? "" : o)) for (let k = 0; k < len; k++) got[k] |= 1 << ds[k];
-            return;
-          }
-          for (let m = d[cells[j]]; m; m &= m - 1) {
-            const v = low(m);
-            // No digit twice in a row or column, within the cage.
-            let clash = false;
-            for (let k = 0; k < j; k++) {
-              if (pick[k] === v && (rowOf(cells[k]) === rowOf(cells[j]) || colOf(cells[k]) === colOf(cells[j]))) { clash = true; break; }
-            }
-            if (clash) continue;
-            let next = acc;
-            if (o === "+") { next = acc + v; if (next + (len - j - 1) > c.target || next + (len - j - 1) * n < c.target) continue; }
-            else if (o === "*") { next = acc * v; if (c.target % next) continue; }
-            pick[j] = v;
-            go(j + 1, next);
-          }
-        })(0, o === "*" ? 1 : 0);
-      }
-      return got.some((m) => !m) ? null : Array.from(got);
-    }
+    const supports = (d, x) => cageSupports(n, cages[x], d);
 
     function settle(d, todo) {
       for (;;) {
@@ -234,6 +235,69 @@
   }
 
   /**
+   * A blank square that's settled, given the numbers each could still be (`d`):
+   * one with a single number left, or the only place for a number in its row or
+   * column. `known` has the numbers on the board, 0 where there's none yet.
+   */
+  function single(n, d, known) {
+    for (let i = 0; i < n * n; i++) if (!known[i] && bitCount(d[i]) === 1) return { i, v: low(d[i]), why: "Nothing else fits there." };
+    for (let k = 0; k < 2 * n; k++) {
+      const line = Array.from({ length: n }, (_, j) => (k < n ? k * n + j : j * n + k - n));
+      for (let v = 1; v <= n; v++) {
+        if (line.some((i) => known[i] === v)) continue;
+        const places = line.filter((i) => !known[i] && d[i] & (1 << v));
+        if (places.length === 1) return { i: places[0], v, why: `It's the only place for ${v} in ${k < n ? `row ${k + 1}` : `column ${k - n + 1}`}.` };
+      }
+    }
+    return null;
+  }
+
+  /** Take the numbers on the board away from the other squares in their rows and columns. True if anything changed. */
+  function strike(n, d, known) {
+    let changed = false;
+    for (let i = 0; i < n * n; i++) {
+      if (known[i]) continue;
+      const r = Math.floor(i / n), c = i % n;
+      let m = d[i];
+      for (let j = 0; j < n; j++) m &= ~((known[r * n + j] ? 1 << known[r * n + j] : 0) | (known[j * n + c] ? 1 << known[j * n + c] : 0));
+      if (m !== d[i]) { d[i] = m; changed = true; }
+    }
+    return changed;
+  }
+
+  /** The blank square with the fewest numbers left, for when none is settled by the plain rules. */
+  function fewest(d, known, answer) {
+    let best = -1;
+    for (let i = 0; i < d.length; i++) if (!known[i] && (best < 0 || bitCount(d[i]) < bitCount(d[best]))) best = i;
+    return best < 0 ? null : { i: best, v: answer[best], why: "" };
+  }
+
+  /**
+   * The next number to show someone solving a step at a time: { i, v, why }, or
+   * null if the board is full. `known` has the numbers on the board (0 for
+   * blank) and `answer` the filled grid. It picks a square the plain rules
+   * settle from there, the soonest found first, and `why` says how. If there's
+   * none, it's the square with the fewest numbers left, and `why` is empty.
+   */
+  function next(n, cage, target, op, known, answer) {
+    const full = ((1 << n) - 1) << 1;
+    const d = Array.from(known, (v) => (v ? 1 << v : full));
+    const cages = [...cagesOf(n, cage)].map(([k, cells]) => ({ cells, target: target[k] || 0, op: op[k] || "" }));
+    for (let changed = true; changed;) {
+      changed = strike(n, d, known);
+      const found = single(n, d, known);
+      if (found) return found;
+      for (const c of cages) {
+        const got = cageSupports(n, c, d);
+        if (got) c.cells.forEach((i, k) => { if (d[i] & ~got[k]) { d[i] &= got[k]; changed = true; } });
+      }
+      const after = single(n, d, known);
+      if (after) return after;
+    }
+    return fewest(d, known, answer);
+  }
+
+  /**
    * Read a puzzle written as "cages|clues": a letter for each square naming its
    * cage (row by row), then each cage's clue in order of the letters, separated by
    * spaces: a target and an operation ("12+", "2-", "6x", "3/"), a target alone,
@@ -263,7 +327,7 @@
     return `${cages}|${clues}`;
   }
 
-  const api = { SIZES, OPS, cagesOf, joined, makes, check, clashes, solveAll, solve, parse, write };
+  const api = { SIZES, OPS, cagesOf, joined, makes, check, clashes, solveAll, solve, next, parse, write };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.KenKenSolver = api;
 })(typeof window !== "undefined" ? window : this);
