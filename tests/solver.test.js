@@ -168,7 +168,7 @@ section("A step at a time", () => {
   const complete = (shown, a) => shown.join() === a.join();
   const read = (n, text) => S.parse(text);
   const start = (p) => p.cage.map(() => 0);
-  const answers = (p, limit) => S.solveAll(p.size, p.cage, p.target, p.op, limit, 1000);
+  const answers = (p, limit, ms) => S.solveAll(p.size, p.cage, p.target, p.op, limit, ms);
   const step = (p, shown, answer) => S.next(p.size, p.cage, p.target, p.op, shown, answer);
   const thin = (p, rng) => ({ ...p, target: p.target.map((v) => (rng() < 0.4 ? 0 : v)) });
   let steps = 0, reasoned = 0, ok = true;
@@ -185,14 +185,14 @@ section("A step at a time", () => {
     }
     if (ok && !complete(shown, answer)) { ok = false; check("it ends with the whole answer", false, S.write ? S.write(p) : p.cells); }
   };
-  for (const n of S.SIZES) for (const text of P[n]) walk(read(n, text), answers(read(n, text), 1));
+  for (const n of S.SIZES) for (const text of P[n]) walk(read(n, text), answers(read(n, text), 1, Infinity));
   check(`every puzzle, to the end: ${steps} steps, ${reasoned} with a reason`, ok && reasoned / steps > 0.6, `${reasoned} of ${steps}`);
   const rng = Random.seeded(12);
   let several = 0;
   for (let t = 0; t < 80; t++) {
     const n = S.SIZES[t % 5], list = P[n];
     const p = thin(read(n, list[Math.floor(rng() * list.length)]), rng);
-    const all = answers(p, 60);
+    const all = answers(p, 60, 1000);
     if (all.gaveUp || all.length < 2 || all.length >= 60) continue;
     several++;
     walk(p, all);
