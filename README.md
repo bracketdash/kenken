@@ -10,7 +10,7 @@ KenKen (also called Calcudoku) is a Latin square with arithmetic: every row and 
 6. Or tap *Show one number* for just the next one: a number that can be worked out from what's on the board, and how.
 7. Or fill in a random puzzle, one with exactly one answer.
 
-Undo goes back a step, Clear starts the size over, and the puzzle is saved in your browser.
+Undo goes back a step, whether that was Solve, one more number shown or a change to the puzzle, Clear starts the size over, and the puzzle is saved in your browser.
 
 ## How it works
 
