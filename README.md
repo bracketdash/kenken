@@ -9,6 +9,7 @@ KenKen (also called Calcudoku) is a Latin square with arithmetic: every row and 
 5. Tap Solve. If no answer fits, the bar turns red. If some cages have no clue, or the puzzle has more than one answer, it shows one answer and says so.
 6. Or tap *Show one number* for just the next one: a number that can be worked out from what's on the board, and how.
 7. Or fill in a random puzzle, one with exactly one answer.
+8. **Auto** keeps showing numbers until it's solved. With no puzzle in, it starts on a random one. Turn on *Auto goes on to another puzzle* to keep it going, and use the arrow at the top right to speed it up.
 
 Undo goes back a step, whether that was Solve, one more number shown or a change to the puzzle, Clear starts the size over, and the puzzle is saved in your browser.
 
@@ -24,6 +25,6 @@ Showing one step at a time uses plainer rules than the solver, the kind you'd us
 
 ## Built with
 
-[Playset](https://bracketdash.github.io/playset/) draws the page: its stylesheet, the status bar, the help window and the light / dark / system switch. Its utils plugin saves the board with its Undo steps, finds the squares beside each one (to grow and split cages), moves between squares with the arrow keys and picks a random puzzle different from the last. All of it loads from jsDelivr, so the folder is just the page, `app.js` (the page's code), `solver.js` (the rules and the solver), `puzzles.js` (the random puzzles) and `styles.css`. Open `index.html` straight from disk, or see it live.
+[Playset](https://bracketdash.github.io/playset/) draws the page: its stylesheet, the Auto button, the status bar, the help window and the light / dark / system switch. Its utils plugin saves the board with its Undo steps, finds the squares beside each one (to grow and split cages), moves between squares with the arrow keys and picks a random puzzle different from the last. All of it loads from jsDelivr, and the switch for how fast Auto goes comes from [Hatchlings](https://github.com/bracketdash/hatchlings), so the folder is just the page, `app.js` (the page's code), `solver.js` (the rules and the solver), `puzzles.js` (the random puzzles) and `styles.css`. Open `index.html` straight from disk, or see it live.
 
 Tests: `npm install`, then `npm test`. `tests/solver.test.js` checks the operations, the clues flagged on sight, the solver against a plain search through every 3 × 3 and 4 × 4 Latin square (every answer and only those, on 450 puzzles, some with hidden operations, missing clues or wrong ones), that each puzzle in `puzzles.js` has exactly one answer, and that the time limit holds. It also shows every puzzle a step at a time to the end, and checks that a step which gives a reason holds in every answer that fits what's shown, on puzzles with several answers. `tests/page.test.js` checks that `index.html` asks for the newest copy of each file. Run `npm run stamp` after changing one, so nobody's browser mixes the new page with an old file it had saved.

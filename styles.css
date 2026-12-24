@@ -92,11 +92,16 @@
   min-height: 2lh;
 }
 
-/* Solve, and a step at a time, side by side. */
+/* Solve, a step at a time, and Auto, side by side. */
 .go {
   display: grid;
   gap: var(--ps-space-2);
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr auto 1fr;
+}
+
+.go > button {
+  padding-inline: 8px;
+  white-space: nowrap;
 }
 
 /* The second pane. */
@@ -147,4 +152,13 @@
 
 @media (min-width: 960px) {
   .ps-pane > .modes { margin-top: 0; }
+}
+
+.sizes + .ps-options {
+  margin-top: var(--ps-space-3);
+}
+
+@media (max-width: 350px) {
+  .go { gap: 6px; }
+  .go > button { font-size: var(--ps-text-sm); padding-inline: 6px; }
 }
