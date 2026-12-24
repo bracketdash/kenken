@@ -3,7 +3,8 @@
   "private": true,
   "description": "Draw in a KenKen (Calcudoku) puzzle's cages and clues, from 3 × 3 to 9 × 9, and see its answer, or try a random one.",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "stamp": "node tools/stamp.js"
   },
   "devDependencies": {
     "playset": "^1.1.2"
