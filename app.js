@@ -199,7 +199,7 @@
 
   function show(how, words) {
     bar.className = "ps-status-bar" + (how ? " " + how : "");
-    note.hidden = !words && !auto.on; // (it keeps its place while Auto works, so the buttons below stay put)
+    note.hidden = false; // (it keeps its place even when empty, so the buttons below stay put)
     note.textContent = words || "";
     note.style.minHeight = "";
     if (auto.on) note.style.minHeight = `${(noteHeight = Math.max(noteHeight, note.offsetHeight))}px`;

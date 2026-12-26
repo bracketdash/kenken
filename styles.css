@@ -162,3 +162,10 @@
   .go { gap: 6px; }
   .go > button { font-size: var(--ps-text-sm); padding-inline: 6px; }
 }
+
+/* ---------- staying put ---------- */
+
+/* The buttons under these stay where they are, whatever's shown. */
+@media (min-width: 960px) {
+  .draw, .clue { min-height: 134px; }
+}
