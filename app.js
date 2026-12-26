@@ -313,7 +313,6 @@
   /* ---------- playing by itself ---------- */
 
   const auto = Playset.autoplay($("auto"), {
-    rate: () => window.AnimationSpeed?.rate() ?? 1,
     step() {
       if (bar.classList.contains("is-busy")) return 60;
       if (bar.classList.contains("is-error")) return undefined; // the words say what's wrong
@@ -331,14 +330,6 @@
       if (!on) update();
     },
   });
-
-  /** Change to another puzzle; Auto, if it's on, carries on with it. */
-  function renew(change) {
-    const on = auto.on;
-    auto.stop();
-    change();
-    if (on) auto.start();
-  }
 
   /* ---------- events ---------- */
 
@@ -432,7 +423,7 @@
     current = null;
     replace(S.parse(text));
   }
-  $("random").addEventListener("click", () => renew(random));
+  $("random").addEventListener("click", () => auto.renew(random));
   $("again").addEventListener("change", (e) => { again = e.target.checked; save(); });
 
   document.addEventListener("keydown", (e) => {
